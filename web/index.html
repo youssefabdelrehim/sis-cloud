@@ -6,6 +6,10 @@
 <p><input id="sid" placeholder="Student ID"> <input id="cid" placeholder="Course ID">
 <button onclick="reg()">Register</button></p>
 <p id="msg"></p>
+<h2>My Transcript</h2>
+<p><input id="tid" placeholder="Student ID"> <button onclick="transcript()">Show GPA</button></p>
+<table id="g" border="1"></table>
+<p id="gpa"></p>
 <script>
 async function load() {
   const t = document.getElementById('t');
@@ -23,6 +27,16 @@ async function reg() {
                           course_id: +document.getElementById('cid').value})});
   document.getElementById('msg').textContent = JSON.stringify(await r.json());
   load();
+}
+async function transcript() {
+  const g = document.getElementById('g'); g.innerHTML = '';
+  const r = await fetch('/api/transcript/' + encodeURIComponent(document.getElementById('tid').value));
+  const d = await r.json();
+  if (!r.ok) { document.getElementById('gpa').textContent = d.error; return; }
+  const h = g.insertRow(); ['Course', 'Credits', 'Grade points'].forEach(v => h.insertCell().textContent = v);
+  d.courses.forEach(c => { const tr = g.insertRow();
+    [c.name, c.credits, c.grade_points].forEach(v => tr.insertCell().textContent = v); });
+  document.getElementById('gpa').textContent = d.student + ' - GPA: ' + d.gpa;
 }
 load();
 </script>

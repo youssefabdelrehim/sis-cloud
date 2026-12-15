@@ -1,6 +1,9 @@
 # SIS Cloud – Student Information System & Course Registration Portal
 ECE4307 Cloud Computing final project (case study No. 23).
-- api/ : Flask API (stateless) + smoke test
-- web/ : Nginx static page + reverse proxy config
-- db/  : MySQL schema and seed data
-- deploy.sh : run by CI/CD on each server
+
+Architecture: Cloudflare -> ALB -> ECS Fargate (sis-web, sis-api) -> RDS MySQL (+ optional ElastiCache Redis seat counters).
+
+- api/ : Flask API (stateless) + Dockerfile + smoke test
+- web/ : static page served by nginx container + Dockerfile
+- db/  : MySQL schema and sample data (load from the Jump Server)
+- .github/workflows/deploy.yml : CI/CD (test -> build -> push to ECR -> deploy to ECS)
