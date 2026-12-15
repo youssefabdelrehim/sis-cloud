@@ -1,0 +1,88 @@
+name: SIS CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [closed]
+    branches: [main]
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REGISTRY: 860829212456.dkr.ecr.us-east-1.amazonaws.com
+  CLUSTER: sis-cluster
+
+jobs:
+  test:
+    if: github.event_name == 'push' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r api/requirements.txt pytest
+      - name: Smoke test
+        run: cd api && python -m pytest -q
+
+  build-and-deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build images
+        run: |
+          for app in api web; do
+            docker build -t $ECR_REGISTRY/sis-$app:latest -t $ECR_REGISTRY/sis-$app:${{ github.sha }} ./$app
+          done
+
+      - name: Scan API image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.ECR_REGISTRY }}/sis-api:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Scan web image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ env.ECR_REGISTRY }}/sis-web:${{ github.sha }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: Push images to ECR
+        run: |
+          for app in api web; do
+            docker push --all-tags $ECR_REGISTRY/sis-$app
+          done
+
+      - name: Deploy to ECS
+        run: |
+          for svc in sis-api sis-web; do
+            status=$(aws ecs describe-services --cluster $CLUSTER --services $svc --query 'services[0].status' --output text 2>/dev/null || echo NONE)
+            if [ "$status" = "ACTIVE" ]; then
+              aws ecs update-service --cluster $CLUSTER --service $svc --force-new-deployment > /dev/null
+              aws ecs wait services-stable --cluster $CLUSTER --services $svc
+              echo "$svc deployed"
+            else
+              echo "$svc does not exist yet - skipping deploy"
+            fi
+          done
+
+      - name: Post-deploy smoke test
+        if: ${{ vars.SITE_DOMAIN != '' }}
+        run: curl -fsS https://${{ vars.SITE_DOMAIN }}/api/health
