@@ -7,3 +7,5 @@ Architecture: Cloudflare -> ALB -> ECS Fargate (sis-web, sis-api) -> RDS MySQL (
 - web/ : static page served by nginx container + Dockerfile
 - db/  : MySQL schema and sample data (load from the Jump Server)
 - .github/workflows/deploy.yml : CI/CD (test -> build -> push to ECR -> deploy to ECS)
+
+Deployed via GitHub Actions + ECS Fargate
