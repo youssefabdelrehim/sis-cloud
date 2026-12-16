@@ -10,6 +10,10 @@ on:
 permissions:
   id-token: write
   contents: read
+  
+concurrency:
+  group: sis-deploy
+  cancel-in-progress: false
 
 env:
   AWS_REGION: us-east-1
