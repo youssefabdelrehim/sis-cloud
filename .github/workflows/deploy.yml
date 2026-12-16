@@ -83,6 +83,11 @@ jobs:
             fi
           done
 
-      - name: Post-deploy smoke test
-        if: ${{ vars.SITE_DOMAIN != '' }}
-        run: curl -fsS https://${{ vars.SITE_DOMAIN }}/api/health
+      - name: Post-deploy health check (via AWS)
+        run: |
+          for tg in tg-api tg-web; do
+            arn=$(aws elbv2 describe-target-groups --names $tg --query 'TargetGroups[0].TargetGroupArn' --output text)
+            healthy=$(aws elbv2 describe-target-health --target-group-arn $arn --query "length(TargetHealthDescriptions[?TargetHealth.State=='healthy'])" --output text)
+            echo "$tg healthy targets: $healthy"
+            [ "$healthy" -ge 2 ] || { echo "$tg has fewer than 2 healthy targets"; exit 1; }
+          done
