@@ -1,15 +1,59 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>SIS Course Registration</title></head>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIS Course Registration</title>
+<style>
+  :root { --navy:#0b2545; --blue:#13315c; --accent:#1d7dd8; --bg:#f4f6fa; --line:#dfe4ec; --ok:#1e8e3e; --err:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Segoe UI", Arial, sans-serif; background:var(--bg); color:#1d2433; }
+  header { background:var(--navy); color:#fff; padding:18px 32px; display:flex; justify-content:space-between; align-items:center; }
+  header h1 { margin:0; font-size:20px; letter-spacing:.3px; }
+  header span { font-size:13px; opacity:.8; }
+  main { max-width:960px; margin:28px auto; padding:0 20px; display:grid; gap:22px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:22px 24px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+  .card h2 { margin:0 0 4px; font-size:18px; color:var(--blue); }
+  .card p.sub { margin:0 0 16px; font-size:13px; color:#5b6475; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { text-align:left; background:#f0f3f8; color:#3a4456; font-weight:600; padding:10px 12px; border-bottom:1px solid var(--line); }
+  td { padding:10px 12px; border-bottom:1px solid var(--line); }
+  .seats { font-weight:600; }
+  .low { color:var(--err); }
+  .row { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+  input { flex:1; min-width:160px; padding:10px 12px; border:1px solid #c9d1de; border-radius:7px; font-size:14px; }
+  button { padding:10px 20px; border:0; border-radius:7px; background:var(--accent); color:#fff; font-size:14px; font-weight:600; cursor:pointer; }
+  button:hover { background:#1565b5; }
+  .msg { margin-top:12px; font-size:14px; min-height:20px; }
+  .msg.ok { color:var(--ok); } .msg.err { color:var(--err); }
+  .gpa { margin-top:14px; font-size:15px; }
+  .gpa b { font-size:22px; color:var(--blue); margin-left:6px; }
+  footer { text-align:center; font-size:12px; color:#7a8394; padding:10px 0 30px; }
+</style></head>
 <body>
-<h1>Course Registration</h1>
-<table id="t" border="1"><tr><th>ID</th><th>Course</th><th>Seats left</th></tr></table>
-<p><input id="sid" placeholder="Student ID"> <input id="cid" placeholder="Course ID">
-<button onclick="reg()">Register</button></p>
-<p id="msg"></p>
-<h2>My Transcript</h2>
-<p><input id="tid" placeholder="Student ID"> <button onclick="transcript()">Show GPA</button></p>
-<table id="g" border="1"></table>
-<p id="gpa"></p>
+<header><h1>Student Information System</h1><span>Course Registration Portal</span></header>
+<main>
+  <section class="card">
+    <h2>Available courses</h2>
+    <p class="sub">Seats update live as students register.</p>
+    <table id="t"><tr><th>ID</th><th>Course</th><th>Seats left</th></tr></table>
+    <div class="row">
+      <input id="sid" placeholder="Student ID">
+      <input id="cid" placeholder="Course ID">
+      <button onclick="reg()">Register</button>
+    </div>
+    <div id="msg" class="msg"></div>
+  </section>
+  <section class="card">
+    <h2>My transcript</h2>
+    <p class="sub">Enter your student ID to see your grades and GPA.</p>
+    <div class="row">
+      <input id="tid" placeholder="Student ID">
+      <button onclick="transcript()">Show GPA</button>
+    </div>
+    <table id="g" style="margin-top:16px"></table>
+    <div id="gpa" class="gpa"></div>
+  </section>
+</main>
+<footer>ECE4307 Cloud Computing &middot; Case study No. 23 &middot; Served by AWS ECS Fargate behind Cloudflare</footer>
 <script>
 async function load() {
   const t = document.getElementById('t');
@@ -17,26 +61,34 @@ async function load() {
   const rows = await (await fetch('/api/courses')).json();
   rows.forEach(c => {
     const tr = t.insertRow(); tr.className = 'c';
-    [c.id, c.name, c.seats].forEach(v => tr.insertCell().textContent = v);
+    tr.insertCell().textContent = c.id;
+    tr.insertCell().textContent = c.name;
+    const s = tr.insertCell(); s.textContent = c.seats;
+    s.className = 'seats' + (c.seats <= 5 ? ' low' : '');
   });
 }
 async function reg() {
+  const m = document.getElementById('msg');
   const r = await fetch('/api/register', {method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({student_id: +document.getElementById('sid').value,
                           course_id: +document.getElementById('cid').value})});
-  document.getElementById('msg').textContent = JSON.stringify(await r.json());
+  const d = await r.json();
+  m.className = 'msg ' + (r.ok ? 'ok' : 'err');
+  m.textContent = r.ok ? 'Registered successfully.' : 'Could not register: ' + d.error;
   load();
 }
 async function transcript() {
   const g = document.getElementById('g'); g.innerHTML = '';
+  const out = document.getElementById('gpa'); out.textContent = '';
   const r = await fetch('/api/transcript/' + encodeURIComponent(document.getElementById('tid').value));
   const d = await r.json();
-  if (!r.ok) { document.getElementById('gpa').textContent = d.error; return; }
-  const h = g.insertRow(); ['Course', 'Credits', 'Grade points'].forEach(v => h.insertCell().textContent = v);
+  if (!r.ok) { out.textContent = d.error; return; }
+  const h = g.insertRow(); ['Course', 'Credits', 'Grade points'].forEach(v => { const th = document.createElement('th'); th.textContent = v; h.appendChild(th); });
   d.courses.forEach(c => { const tr = g.insertRow();
-    [c.name, c.credits, c.grade_points].forEach(v => tr.insertCell().textContent = v); });
-  document.getElementById('gpa').textContent = d.student + ' - GPA: ' + d.gpa;
+    [c.name, c.credits, c.grade_points.toFixed(2)].forEach(v => tr.insertCell().textContent = v); });
+  out.textContent = d.student + ' — GPA:';
+  const b = document.createElement('b'); b.textContent = d.gpa.toFixed(2); out.appendChild(b);
 }
 load();
 </script>
