@@ -7,7 +7,10 @@
   * { box-sizing: border-box; }
   body { margin:0; font-family: "Segoe UI", Arial, sans-serif; background:var(--bg); color:#1d2433; }
   header { background:var(--navy); color:#fff; padding:18px 32px; display:flex; justify-content:space-between; align-items:center; }
-  header h1 { margin:0; font-size:20px; letter-spacing:.3px; }
+  header h1 { margin:0; font-size:20px; letter-spacing:.3px; display:flex; align-items:center; gap:12px; }
+  header h1 img { width:36px; height:36px; border-radius:8px; }
+  .banner { width:100%; display:block; border-radius:10px; }
+  .ico { width:28px; height:28px; vertical-align:middle; margin-right:10px; }
   header span { font-size:13px; opacity:.8; }
   main { max-width:960px; margin:28px auto; padding:0 20px; display:grid; gap:22px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:22px 24px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
@@ -29,8 +32,10 @@
   footer { text-align:center; font-size:12px; color:#7a8394; padding:10px 0 30px; }
 </style></head>
 <body>
-<header><h1>Student Information System</h1><span>Course Registration Portal</span></header>
+<header><h1><img src="https://sis-uploads-project.s3.us-east-1.amazonaws.com/assets/logo.png" alt="SIS logo">Student Information System</h1><span>Course Registration Portal</span></header>
 <main>
+  <!-- Website assets are served from Amazon S3 (bonus: S3 for website assets) -->
+  <img class="banner" src="https://sis-uploads-project.s3.us-east-1.amazonaws.com/assets/banner.jpg" alt="Course registration is open">
   <section class="card">
     <h2>Available courses</h2>
     <p class="sub">Seats update live as students register.</p>
@@ -55,6 +60,7 @@
 </main>
 <footer>ECE4307 Cloud Computing &middot; Case study No. 23 &middot; Served by AWS ECS Fargate behind Cloudflare</footer>
 <script>
+const ASSETS = 'https://sis-uploads-project.s3.us-east-1.amazonaws.com/assets';
 async function load() {
   const t = document.getElementById('t');
   t.querySelectorAll('tr.c').forEach(e => e.remove());
@@ -62,7 +68,10 @@ async function load() {
   rows.forEach(c => {
     const tr = t.insertRow(); tr.className = 'c';
     tr.insertCell().textContent = c.id;
-    tr.insertCell().textContent = c.name;
+    const n = tr.insertCell();
+    const img = document.createElement('img'); img.className = 'ico'; img.alt = '';
+    img.src = ASSETS + '/course-' + c.id + '.png'; img.onerror = () => img.remove();
+    n.appendChild(img); n.appendChild(document.createTextNode(c.name));
     const s = tr.insertCell(); s.textContent = c.seats;
     s.className = 'seats' + (c.seats <= 5 ? ' low' : '');
   });
