@@ -9,3 +9,4 @@ Architecture: Cloudflare -> ALB -> ECS Fargate (sis-web, sis-api) -> RDS MySQL (
 - .github/workflows/deploy.yml : CI/CD (test -> build -> push to ECR -> deploy to ECS)
 
 Deployed via GitHub Actions + ECS Fargate
+CI/CD: tests run on every PR; deploy runs on push to main or manually.
