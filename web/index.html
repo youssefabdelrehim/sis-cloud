@@ -5,6 +5,7 @@
 <style>
   :root { --navy:#0b2545; --blue:#13315c; --accent:#1d7dd8; --bg:#f4f6fa; --line:#dfe4ec; --ok:#1e8e3e; --err:#c62828; }
   * { box-sizing: border-box; }
+  [hidden] { display:none !important; }
   body { margin:0; font-family: "Segoe UI", Arial, sans-serif; background:var(--bg); color:#1d2433; }
   header { background:var(--navy); color:#fff; padding:18px 32px; display:flex; justify-content:space-between; align-items:center; }
   header h1 { margin:0; font-size:20px; letter-spacing:.3px; display:flex; align-items:center; gap:12px; }
@@ -13,6 +14,7 @@
   .ico { width:28px; height:28px; vertical-align:middle; margin-right:10px; }
   header span { font-size:13px; opacity:.8; }
   main { max-width:960px; margin:28px auto; padding:0 20px; display:grid; gap:22px; }
+  #app { display:grid; gap:22px; }
   .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:22px 24px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
   .card h2 { margin:0 0 4px; font-size:18px; color:var(--blue); }
   .card p.sub { margin:0 0 16px; font-size:13px; color:#5b6475; }
@@ -29,6 +31,15 @@
   .msg.ok { color:var(--ok); } .msg.err { color:var(--err); }
   .gpa { margin-top:14px; font-size:15px; }
   .gpa b { font-size:22px; color:var(--blue); margin-left:6px; }
+  .due { margin-top:14px; font-size:15px; line-height:1.7; }
+  .due b { font-size:22px; color:var(--blue); }
+  .tag { display:inline-block; padding:2px 10px; border-radius:20px; font-size:12px; font-weight:600; background:#fdecea; color:var(--err); }
+  .tag.none { background:#e6f4ea; color:var(--ok); }
+  .wait { text-align:center; padding:40px 24px; }
+  .wait .pos { font-size:56px; font-weight:700; color:var(--blue); margin:10px 0 6px; }
+  .wait .hint { font-size:13px; color:#5b6475; }
+  .spin { width:34px; height:34px; margin:0 auto 14px; border:4px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:s 1s linear infinite; }
+  @keyframes s { to { transform:rotate(360deg); } }
   footer { text-align:center; font-size:12px; color:#7a8394; padding:10px 0 30px; }
 </style></head>
 <body>
@@ -36,6 +47,16 @@
 <main>
   <!-- Website assets are served from Amazon S3 (bonus: S3 for website assets) -->
   <img class="banner" src="https://sis-uploads-project.s3.us-east-1.amazonaws.com/assets/banner.jpg" alt="Course registration is open">
+
+  <!-- Virtual waiting room: shown until the API admits this browser tab -->
+  <section class="card wait" id="wr">
+    <div class="spin"></div>
+    <h2 id="wr-title">Checking your place...</h2>
+    <div class="pos" id="wr-pos"></div>
+    <p class="hint" id="wr-hint">Registration is busy right now. Keep this tab open: it updates by itself and lets you in when it is your turn.</p>
+  </section>
+
+  <div id="app" hidden>
   <section class="card">
     <h2>Available courses</h2>
     <p class="sub">Seats update live as students register.</p>
@@ -57,10 +78,67 @@
     <table id="g" style="margin-top:16px"></table>
     <div id="gpa" class="gpa"></div>
   </section>
+  <section class="card">
+    <h2>My timetable</h2>
+    <p class="sub">Your weekly schedule for the courses you registered.</p>
+    <div class="row">
+      <input id="ttid" placeholder="Student ID">
+      <button onclick="timetable()">Show timetable</button>
+    </div>
+    <table id="tt" style="margin-top:16px"></table>
+    <div id="ttmsg" class="msg"></div>
+  </section>
+  <section class="card">
+    <h2>Tuition</h2>
+    <p class="sub">Fees for this term, based on your registered credit hours (demo data).</p>
+    <div class="row">
+      <input id="fid" placeholder="Student ID">
+      <button onclick="tuition()">Show tuition</button>
+    </div>
+    <div id="fee" class="due"></div>
+  </section>
+  </div>
 </main>
 <footer>ECE4307 Cloud Computing &middot; Case study No. 23 &middot; Served by AWS ECS Fargate behind Cloudflare</footer>
 <script>
 const ASSETS = 'https://sis-uploads-project.s3.us-east-1.amazonaws.com/assets';
+
+// ---- Virtual waiting room ----
+// Each browser tab gets its own token. The API keeps the queue in Redis.
+const POLL_MS = 10000;   // also the heartbeat: the API forgets a tab after 30 s of silence
+let token = null, admitted = false, timer = null;
+try { token = sessionStorage.getItem('wr_token'); } catch (e) {}
+
+async function enterQueue() {
+  clearTimeout(timer);
+  let d = null;
+  try {
+    const r = await fetch('/api/queue', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                         body: JSON.stringify({token: token})});
+    if (r.ok) d = await r.json();
+  } catch (e) {}
+  if (!d) { showWaiting(null); timer = setTimeout(enterQueue, POLL_MS); return; }
+  token = d.token;
+  try { sessionStorage.setItem('wr_token', token); } catch (e) {}
+  if (d.admitted) {
+    if (!admitted) { admitted = true; document.getElementById('wr').hidden = true; document.getElementById('app').hidden = false; load(); }
+    timer = setTimeout(enterQueue, POLL_MS);
+  } else {
+    admitted = false; showWaiting(d.position);
+    timer = setTimeout(enterQueue, POLL_MS);
+  }
+}
+function showWaiting(position) {
+  document.getElementById('app').hidden = true;
+  document.getElementById('wr').hidden = false;
+  document.getElementById('wr-title').textContent = position ? "You're in the virtual waiting room" : 'Connecting...';
+  document.getElementById('wr-pos').textContent = position ? '#' + position : '';
+  document.getElementById('wr-hint').textContent = position
+    ? 'Your place in line. Keep this tab open: it updates every 10 seconds and lets you in when it is your turn.'
+    : 'Trying to reach the server. This page retries by itself.';
+}
+
+// ---- Portal ----
 async function load() {
   const t = document.getElementById('t');
   t.querySelectorAll('tr.c').forEach(e => e.remove());
@@ -79,9 +157,10 @@ async function load() {
 async function reg() {
   const m = document.getElementById('msg');
   const r = await fetch('/api/register', {method: 'POST',
-    headers: {'Content-Type': 'application/json'},
+    headers: {'Content-Type': 'application/json', 'X-Queue-Token': token || ''},
     body: JSON.stringify({student_id: +document.getElementById('sid').value,
                           course_id: +document.getElementById('cid').value})});
+  if (r.status === 429) { m.className = 'msg err'; m.textContent = 'Too many requests, please wait.'; enterQueue(); return; }
   const d = await r.json();
   m.className = 'msg ' + (r.ok ? 'ok' : 'err');
   m.textContent = r.ok ? 'Registered successfully.' : 'Could not register: ' + d.error;
@@ -99,6 +178,32 @@ async function transcript() {
   out.textContent = d.student + ' — GPA:';
   const b = document.createElement('b'); b.textContent = d.gpa.toFixed(2); out.appendChild(b);
 }
-load();
+async function schedule(id) {
+  const r = await fetch('/api/schedule/' + encodeURIComponent(id));
+  return [r.ok, await r.json()];
+}
+async function timetable() {
+  const t = document.getElementById('tt'); t.innerHTML = '';
+  const m = document.getElementById('ttmsg'); m.className = 'msg'; m.textContent = '';
+  const [ok, d] = await schedule(document.getElementById('ttid').value);
+  if (!ok) { m.className = 'msg err'; m.textContent = d.error; return; }
+  if (!d.slots.length) { m.textContent = d.student + ' has no registered courses yet.'; return; }
+  const h = t.insertRow(); ['Day', 'Time', 'Course', 'Room'].forEach(v => { const th = document.createElement('th'); th.textContent = v; h.appendChild(th); });
+  d.slots.forEach(s => { const tr = t.insertRow(); [s.day, s.time, s.name, s.room].forEach(v => tr.insertCell().textContent = v); });
+  m.textContent = d.student + ' — ' + d.slots.length + ' course(s) this week.';
+}
+const CREDITS = 3, FEE = 1500;   // demo values: 3 credit hours per course, 1,500 EGP per credit hour
+async function tuition() {
+  const out = document.getElementById('fee'); out.textContent = '';
+  const [ok, d] = await schedule(document.getElementById('fid').value);
+  if (!ok) { out.textContent = d.error; return; }
+  const credits = d.slots.length * CREDITS, due = credits * FEE;
+  out.append(d.student + ' — ' + d.slots.length + ' course(s), ' + credits + ' credit hours x ' + FEE.toLocaleString('en-US') + ' EGP',
+             document.createElement('br'), 'Amount due: ');
+  const b = document.createElement('b'); b.textContent = due.toLocaleString('en-US') + ' EGP';
+  const tag = document.createElement('span'); tag.className = 'tag' + (due ? '' : ' none'); tag.textContent = due ? 'Unpaid' : 'Nothing due';
+  out.append(b, ' ', tag);
+}
+enterQueue();
 </script>
 </body></html>
